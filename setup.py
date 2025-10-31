@@ -58,9 +58,8 @@ def get_package_version():
         version_match = re.search(r'^__version__\s*=\s*(.*)$', f.read(), re.MULTILINE)
     public_version = ast.literal_eval(version_match.group(1))
 
-    revision = ''
+    git_ref = None
     if DG_USE_LOCAL_VERSION:
-        # noinspection PyBroadException
         try:
             status_cmd = ['git', 'status', '--porcelain']
             status_output = subprocess.check_output(status_cmd).decode('ascii').strip()
@@ -69,10 +68,25 @@ def get_package_version():
                 assert False, 'Git working directory is not clean'
 
             cmd = ['git', 'rev-parse', '--short', 'HEAD']
-            revision = '+' + subprocess.check_output(cmd).decode('ascii').rstrip()
-        except:
-            revision = '+local'
-    return f'{public_version}{revision}'
+            git_ref = subprocess.check_output(cmd).decode('ascii').rstrip()
+        except subprocess.CalledProcessError as exc:
+            msg = "Failed to get git ref"
+            if exc.stdout:
+                msg = f"{msg} stdout={exc.stdout.decode()}"
+            if exc.stderr:
+                msg = f"{msg} stderr={exc.stderr.decode()}"
+            print(msg)
+
+    torch_major, torch_minor, _ = torch.__version__.split("+")[0].split(".")
+    cuda_version = "cu" + torch.version.cuda.replace(".", "") # e.g. cu129
+    torch_and_cuda_version = f"torch{torch_major}{torch_minor}.{cuda_version}"
+
+    if git_ref:
+        local_version_specifier = f"+{git_ref}.{torch_and_cuda_version}"
+    else:
+        local_version_specifier = f"+{torch_and_cuda_version}"
+
+    return f'{public_version}{local_version_specifier}'
 
 
 def get_platform():
